@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym Log">
+<meta name="theme-color" content="#111315">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Gym Log</title>
+<style>
+  :root { --bg:#111315; --card:#1b1e21; --line:#2a2e33; --text:#eef0f2; --muted:#8b939c; --accent:#4ade80; --warn:#fbbf24; --up:#60a5fa; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom)); }
+  header { padding:14px 16px 6px; }
+  header h1 { margin:0; font-size:22px; }
+  header .sub { color:var(--muted); font-size:14px; margin-top:2px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; background:var(--line); color:var(--text); }
+  .badge.deload { background:var(--warn); color:#111; }
+  main { padding:6px 12px; }
+  .seg { display:flex; gap:6px; margin:8px 0 12px; }
+  .seg button { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:15px; }
+  .seg button.on { background:var(--accent); color:#0b0d0e; border-color:var(--accent); font-weight:700; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:12px; }
+  .ex-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .ex-name { font-weight:700; font-size:17px; }
+  .target { color:var(--muted); font-size:13px; white-space:nowrap; }
+  .last { color:var(--muted); font-size:13px; margin:4px 0 6px; }
+  .hint { font-size:13px; font-weight:600; margin:2px 0 8px; }
+  .hint.up { color:var(--up); } .hint.deload { color:var(--warn); }
+  .set { display:grid; grid-template-columns:28px 1fr 1fr 52px; gap:8px; align-items:center; margin-top:8px; }
+  .set .n { color:var(--muted); font-size:14px; text-align:center; }
+  .set label { position:relative; display:block; }
+  .set label span { position:absolute; right:10px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:13px; pointer-events:none; }
+  .set input { width:100%; padding:12px 34px 12px 12px; font-size:18px; border-radius:10px; border:1px solid var(--line); background:#121417; color:var(--text); }
+  .set input:focus { outline:none; border-color:var(--accent); }
+  .tick { height:46px; border-radius:10px; border:1px solid var(--line); background:#121417; color:var(--muted); font-size:22px; }
+  .tick.done { background:var(--accent); border-color:var(--accent); color:#0b0d0e; }
+  .set.done input { border-color:#2f5f40; }
+  .day { display:flex; align-items:center; gap:12px; padding:12px 4px; border-bottom:1px solid var(--line); }
+  .day:last-child { border-bottom:none; }
+  .day .dn { width:42px; font-weight:700; }
+  .day .dn small { display:block; color:var(--muted); font-weight:400; font-size:12px; }
+  .day .what { flex:1; }
+  .day .what small { display:block; color:var(--muted); font-size:13px; }
+  .day.today { background:#20252a; border-radius:10px; }
+  .chk { width:44px; height:44px; border-radius:12px; border:1px solid var(--line); background:#121417; color:var(--muted); font-size:22px; }
+  .chk.done { background:var(--accent); color:#0b0d0e; border-color:var(--accent); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .navbtn { padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:15px; }
+  .btn { display:block; width:100%; padding:14px; border-radius:12px; border:none; background:var(--accent); color:#0b0d0e; font-weight:700; font-size:16px; margin-top:8px; }
+  .btn.ghost { background:var(--card); color:var(--text); border:1px solid var(--line); }
+  .muted { color:var(--muted); font-size:14px; }
+  .hist-ex { font-size:14px; margin:4px 0; }
+  .hist-ex b { font-weight:600; }
+  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0d0f10; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; padding:12px 0 14px; background:none; border:none; color:var(--muted); font-size:13px; }
+  nav button b { display:block; font-size:20px; margin-bottom:2px; }
+  nav button.on { color:var(--accent); }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:var(--accent); color:#0b0d0e; padding:8px 14px; border-radius:99px; font-weight:600; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  input[type=date] { padding:10px; border-radius:10px; border:1px solid var(--line); background:#121417; color:var(--text); font-size:16px; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Gym Log</h1><div class="sub" id="sub"></div></header>
+<main id="main"></main>
+<nav>
+  <button data-tab="log"><b>🏋️</b>Workout</button>
+  <button data-tab="week"><b>📅</b>Week</button>
+  <button data-tab="history"><b>📈</b>History</button>
+  <button data-tab="settings"><b>⚙️</b>Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+// ---------- Program ----------
+const PROGRAM = {
+  A: { name: 'Mon · Legs + Upper A', ex: [
+    { id:'bss', name:'Bulgarian Split Squat', lo:8, hi:10, each:true },
+    { id:'legext', name:'Leg Extension', lo:12, hi:15 },
+    { id:'calf', name:'Single-Leg Calf Raise', lo:12, hi:15, each:true },
+    { id:'incdb', name:'Incline DB Press', lo:8, hi:10 },
+    { id:'cablerow', name:'Seated Cable Row', lo:10, hi:12 },
+  ]},
+  B: { name: 'Thu · Upper B', ex: [
+    { id:'flatdb', name:'Flat DB Bench Press', lo:8, hi:10 },
+    { id:'pulldown', name:'Cable Lat Pulldown', lo:8, hi:10 },
+    { id:'ohp', name:'Seated DB Shoulder Press', lo:8, hi:10 },
+    { id:'curl', name:'DB Bicep Curl', lo:10, hi:12 },
+    { id:'pushdown', name:'Cable Tricep Pushdown', lo:10, hi:12 },
+  ]},
+};
+const SETS = 3, DELOAD_SETS = 2, DELOAD_EVERY = 6, DELOAD_PCT = 0.8;
+// Mon=0 ... Sun=6
+const WEEK = [
+  { key:'gymA', label:'Gym', sub:'Legs + Upper A', gym:'A' },
+  { key:'cardio', label:'Cross trainer', sub:'25–30 min steady' },
+  { key:'pilates', label:'Pilates', sub:'Glutes, hams, core' },
+  { key:'gymB', label:'Gym', sub:'Upper B', gym:'B' },
+  { key:'football', label:'Football', sub:'' },
+  { key:'rest', label:'Rest', sub:'' },
+  { key:'football', label:'Football', sub:'' },
+];
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+// ---------- Storage ----------
+const KEY = 'gymlog.v1';
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.sessions) return d; } catch (e) {}
+  return { startDate: null, sessions: {}, checks: {} };
+}
+let DB = load();
+function save() { localStorage.setItem(KEY, JSON.stringify(DB)); }
+
+// ---------- Dates ----------
+function pad(n){ return String(n).padStart(2,'0'); }
+function toStr(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function parse(s){ const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+function todayStr(){ return toStr(new Date()); }
+function addDays(s,n){ const d=parse(s); d.setDate(d.getDate()+n); return toStr(d); }
+function dow(s){ return (parse(s).getDay()+6)%7; } // Mon=0
+function mondayOf(s){ return addDays(s, -dow(s)); }
+function startMon(){ if (DB.startDate) return DB.startDate; const f = Object.keys(DB.sessions).sort()[0]; return mondayOf(f || todayStr()); }
+function weekNum(s){ return Math.floor((parse(mondayOf(s)) - parse(startMon())) / (7*864e5)) + 1; }
+function isDeload(s){ const w = weekNum(s); return w > 0 && w % DELOAD_EVERY === 0; }
+function nice(s){ return parse(s).toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'}); }
+
+// ---------- Logic ----------
+function lastFor(exId, before) {
+  const dates = Object.keys(DB.sessions).filter(d => d < before).sort().reverse();
+  for (const d of dates) {
+    const sets = (DB.sessions[d].sets || {})[exId];
+    if (sets && sets.some(x => x.done)) return { date: d, sets: sets.filter(x => x.done), deload: isDeload(d) };
+  }
+  return null;
+}
+function lastNormal(exId, before) {
+  let b = before;
+  for (;;) { const l = lastFor(exId, b); if (!l || !l.deload) return l; b = l.date; }
+}
+function suggestion(ex, date) {
+  const deload = isDeload(date);
+  const ref = lastNormal(ex.id, date);
+  if (!ref) return { kg: '', text: 'First time: pick a weight you can do for ' + ex.lo + '–' + ex.hi + ' reps with 1–2 left in the tank.', cls: '' };
+  const topKg = Math.max(...ref.sets.map(s => +s.kg || 0));
+  const hitTop = ref.sets.length >= SETS && ref.sets.every(s => (+s.reps||0) >= ex.hi);
+  if (deload) {
+    const kg = Math.round(topKg * DELOAD_PCT * 2) / 2;
+    return { kg, text: 'Deload week: ' + DELOAD_SETS + ' easy sets at ~' + kg + ' kg.', cls: 'deload' };
+  }
+  if (hitTop) return { kg: topKg, text: '⬆ You hit ' + ex.hi + ' on every set last time. Go up to the next weight (about +2 kg or one pin) and aim for ' + ex.lo + '+.', cls: 'up', up: true };
+  return { kg: topKg, text: 'Same weight. Beat last time by a rep or two (aim for ' + ex.hi + ').', cls: '' };
+}
+
+// ---------- UI ----------
+const $main = document.getElementById('main');
+let tab = 'log', logDate = todayStr(), logType = null, weekStart = mondayOf(todayStr());
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),1400); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function header(t, sub){ document.getElementById('title').textContent = t; document.getElementById('sub').innerHTML = sub || ''; }
+function weekBadge(s){ return 'Week ' + weekNum(s) + (isDeload(s) ? ' <span class="badge deload">DELOAD</span>' : ' · deload every ' + DELOAD_EVERY + 'th week'); }
+
+function defaultType(date) {
+  const s = DB.sessions[date]; if (s) return s.type;
+  const d = dow(date); if (d === 0) return 'A'; if (d === 3) return 'B';
+  // otherwise the session not yet done this week
+  const mon = mondayOf(date);
+  const doneA = Object.keys(DB.sessions).some(k => k >= mon && k < addDays(mon,7) && DB.sessions[k].type === 'A');
+  return doneA ? 'B' : 'A';
+}
+
+function renderLog() {
+  if (!logType) logType = defaultType(logDate);
+  const deload = isDeload(logDate);
+  const nSets = deload ? DELOAD_SETS : SETS;
+  header(nice(logDate) + (logDate === todayStr() ? ' · Today' : ''), weekBadge(logDate));
+  const sess = DB.sessions[logDate];
+  let h = '<div class="seg">' + ['A','B'].map(t => '<button data-type="'+t+'" class="'+(logType===t?'on':'')+'">'+PROGRAM[t].name+'</button>').join('') + '</div>';
+  if (sess && sess.type !== logType) h += '<p class="muted">You already logged ' + PROGRAM[sess.type].name + ' on this day. Switching will replace it once you tick a set.</p>';
+  for (const ex of PROGRAM[logType].ex) {
+    const sug = suggestion(ex, logDate);
+    const last = lastFor(ex.id, logDate);
+    const cur = (sess && sess.type === logType && sess.sets[ex.id]) || [];
+    h += '<div class="card" data-ex="'+ex.id+'"><div class="ex-head"><div class="ex-name">'+esc(ex.name)+'</div><div class="target">'+nSets+' × '+ex.lo+'–'+ex.hi+(ex.each?' each leg':'')+'</div></div>';
+    h += '<div class="last">'+(last ? 'Last ('+nice(last.date)+'): '+last.sets.map(s => s.kg+'kg×'+s.reps).join(', ') : 'No previous log')+'</div>';
+    h += '<div class="hint '+sug.cls+'">'+esc(sug.text)+'</div>';
+    for (let i = 0; i < nSets; i++) {
+      const c = cur[i] || {};
+      const kg = c.kg !== undefined ? c.kg : sug.kg;
+      h += '<div class="set'+(c.done?' done':'')+'" data-i="'+i+'"><div class="n">'+(i+1)+'</div>'+
+        '<label><input inputmode="decimal" data-f="kg" value="'+esc(kg)+'" placeholder="0"><span>kg</span></label>'+
+        '<label><input inputmode="numeric" pattern="[0-9]*" data-f="reps" value="'+esc(c.reps ?? '')+'" placeholder="'+ex.hi+'"><span>reps</span></label>'+
+        '<button class="tick'+(c.done?' done':'')+'" aria-label="Done">✓</button></div>';
+    }
+    h += '</div>';
+  }
+  h += '<div class="row" style="margin:4px 0 12px"><button class="navbtn" id="prevDay">‹ Prev day</button><input type="date" id="pickDate" value="'+logDate+'"><button class="navbtn" id="nextDay">Next ›</button></div>';
+  $main.innerHTML = h;
+  $main.querySelectorAll('.seg button').forEach(b => b.onclick = () => { logType = b.dataset.type; renderLog(); });
+  $main.querySelector('#prevDay').onclick = () => { logDate = addDays(logDate,-1); logType = null; renderLog(); };
+  $main.querySelector('#nextDay').onclick = () => { logDate = addDays(logDate,1); logType = null; renderLog(); };
+  $main.querySelector('#pickDate').onchange = e => { if (e.target.value) { logDate = e.target.value; logType = null; renderLog(); } };
+  $main.querySelectorAll('.set').forEach(row => {
+    const exId = row.closest('.card').dataset.ex, i = +row.dataset.i;
+    const persist = (done) => {
+      let s = DB.sessions[logDate];
+      if (!s || s.type !== logType) s = DB.sessions[logDate] = { type: logType, sets: {} };
+      const arr = s.sets[exId] = s.sets[exId] || [];
+      const kg = row.querySelector('[data-f=kg]').value.replace(',', '.');
+      const reps = row.querySelector('[data-f=reps]').value;
+      arr[i] = { kg: kg === '' ? '' : +kg, reps: reps === '' ? '' : +reps, done: done ?? !!(arr[i] && arr[i].done) };
+      for (let k = 0; k < arr.length; k++) if (!arr[k]) arr[k] = { kg:'', reps:'', done:false };
+      if (!Object.values(s.sets).some(a => a.some(x => x && x.done))) delete DB.sessions[logDate];
+      save();
+    };
+    row.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { if (DB.sessions[logDate]) persist(); }));
+    row.querySelector('.tick').onclick = () => {
+      const repsEl = row.querySelector('[data-f=reps]'), kgEl = row.querySelector('[data-f=kg]');
+      const wasDone = row.classList.contains('done');
+      if (!wasDone && repsEl.value === '') { repsEl.focus(); toast('Enter reps first'); return; }
+      persist(!wasDone);
+      row.classList.toggle('done', !wasDone); row.querySelector('.tick').classList.toggle('done', !wasDone);
+      // carry weight to next set if empty
+      const next = row.nextElementSibling;
+      if (!wasDone && next && next.classList.contains('set')) { const nk = next.querySelector('[data-f=kg]'); if (nk.value === '') nk.value = kgEl.value; }
+      if (!wasDone) toast('Set saved');
+    };
+  });
+}
+
+function gymDoneOn(date, type) { const s = DB.sessions[date]; return s && s.type === type; }
+function renderWeek() {
+  const end = addDays(weekStart, 6);
+  header('Week of ' + nice(weekStart), weekBadge(weekStart));
+  let h = '<div class="row" style="margin:6px 0 10px"><button class="navbtn" id="pw">‹ Prev</button><button class="navbtn" id="tw">This week</button><button class="navbtn" id="nw">Next ›</button></div><div class="card">';
+  let done = 0, total = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(weekStart, i), w = WEEK[i], today = date === todayStr();
+    let right = '', sub = w.sub;
+    if (w.gym) {
+      // gym done if any session of that type logged this week
+      const logged = Object.keys(DB.sessions).find(k => k >= weekStart && k <= end && DB.sessions[k].type === w.gym);
+      total++; if (logged) done++;
+      if (logged) { const n = Object.values(DB.sessions[logged].sets).reduce((a,x)=>a+x.filter(s=>s&&s.done).length,0); sub = n + ' sets logged' + (logged !== date ? ' (' + nice(logged) + ')' : ''); }
+      right = '<button class="chk'+(logged?' done':'')+'" data-open="'+(logged||date)+'" data-type="'+w.gym+'">'+(logged?'✓':'›')+'</button>';
+    } else if (w.key !== 'rest') {
+      const on = !!(DB.checks[date] && DB.checks[date][w.key]);
+      total++; if (on) done++;
+      right = '<button class="chk'+(on?' done':'')+'" data-check="'+date+'" data-key="'+w.key+'">'+(on?'✓':'')+'</button>';
+    }
+    h += '<div class="day'+(today?' today':'')+'"><div class="dn">'+DAYS[i]+'<small>'+parse(date).getDate()+'</small></div><div class="what">'+w.label+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'+right+'</div>';
+  }
+  h += '</div><p class="muted" style="text-align:center">' + done + ' of ' + total + ' done this week</p>';
+  $main.innerHTML = h;
+  $main.querySelector('#pw').onclick = () => { weekStart = addDays(weekStart,-7); renderWeek(); };
+  $main.querySelector('#nw').onclick = () => { weekStart = addDays(weekStart,7); renderWeek(); };
+  $main.querySelector('#tw').onclick = () => { weekStart = mondayOf(todayStr()); renderWeek(); };
+  $main.querySelectorAll('[data-check]').forEach(b => b.onclick = () => {
+    const d = b.dataset.check, k = b.dataset.key; DB.checks[d] = DB.checks[d] || {};
+    DB.checks[d][k] = !DB.checks[d][k]; if (!DB.checks[d][k]) delete DB.checks[d][k];
+    if (!Object.keys(DB.checks[d]).length) delete DB.checks[d];
+    save(); renderWeek();
+  });
+  $main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { logDate = b.dataset.open; logType = b.dataset.type; go('log'); });
+}
+
+function renderHistory() {
+  header('History', 'Your past gym sessions');
+  const dates = Object.keys(DB.sessions).sort().reverse();
+  if (!dates.length) { $main.innerHTML = '<p class="muted">Nothing logged yet. Your sessions will show up here.</p>'; return; }
+  const all = { ...Object.fromEntries(PROGRAM.A.ex.map(e=>[e.id,e])), ...Object.fromEntries(PROGRAM.B.ex.map(e=>[e.id,e])) };
+  $main.innerHTML = dates.map(d => {
+    const s = DB.sessions[d];
+    const lines = PROGRAM[s.type].ex.map(ex => { const sets = (s.sets[ex.id]||[]).filter(x=>x&&x.done); return sets.length ? '<div class="hist-ex"><b>'+esc(ex.name)+':</b> '+sets.map(x=>x.kg+'kg×'+x.reps).join(', ')+'</div>' : ''; }).join('');
+    return '<div class="card" data-d="'+d+'" data-t="'+s.type+'"><div class="row"><b>'+nice(d)+'</b><span class="badge'+(isDeload(d)?' deload':'')+'">'+(isDeload(d)?'Deload · ':'')+PROGRAM[s.type].name+'</span></div>'+lines+'</div>';
+  }).join('');
+  $main.querySelectorAll('[data-d]').forEach(c => c.onclick = () => { logDate = c.dataset.d; logType = c.dataset.t; go('log'); });
+}
+
+function renderSettings() {
+  header('Settings', '');
+  $main.innerHTML =
+    '<div class="card"><b>Training start week</b><p class="muted">Week 1 starts on this Monday (by default, the week of your first logged session). Every '+DELOAD_EVERY+'th week is a deload.</p><input type="date" id="sd" value="'+startMon()+'"></div>'+
+    '<div class="card"><b>Backup</b><p class="muted">Your logs live only on this phone. Save a backup now and then (to Files or iCloud Drive).</p>'+
+    '<button class="btn" id="exp">Export backup</button><button class="btn ghost" id="imp">Restore from backup</button><input type="file" id="file" accept="application/json,.json" hidden></div>';
+  $main.querySelector('#sd').onchange = e => { if (e.target.value) { DB.startDate = mondayOf(e.target.value); save(); renderSettings(); toast('Start week updated'); } };
+  $main.querySelector('#exp').onclick = async () => {
+    const blob = new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' });
+    const name = 'gymlog-backup-' + todayStr() + '.json';
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  };
+  const f = $main.querySelector('#file');
+  $main.querySelector('#imp').onclick = () => f.click();
+  f.onchange = async () => {
+    try { const d = JSON.parse(await f.files[0].text()); if (!d.sessions) throw 0; DB = { startDate: d.startDate || null, sessions: d.sessions, checks: d.checks || {} }; save(); toast('Backup restored'); }
+    catch (e) { toast('That file is not a Gym Log backup'); }
+  };
+}
+
+function go(t) {
+  tab = t;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ({ log: renderLog, week: renderWeek, history: renderHistory, settings: renderSettings })[t]();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  if (b.dataset.tab === 'log' && tab !== 'log') { logDate = todayStr(); logType = null; }
+  if (b.dataset.tab === 'week') weekStart = mondayOf(todayStr());
+  go(b.dataset.tab);
+});
+if (!localStorage.getItem(KEY)) save();
+go(dow(todayStr()) === 0 || dow(todayStr()) === 3 ? 'log' : 'week');
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
