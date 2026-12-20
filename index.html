@@ -265,7 +265,8 @@ const todayStr=()=>toStr(new Date());
 const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return toStr(d);};
 const dow=s=>(parse(s).getDay()+6)%7;
 const mondayOf=s=>addDays(s,-dow(s));
-function startMon(){ if(DB.startDate) return DB.startDate; const f=Object.keys(DB.sessions).sort()[0]; return mondayOf(f||todayStr()); }
+const DEFAULT_START='2026-12-21';
+function startMon(){ return DB.startDate||DEFAULT_START; }
 const weekNum=s=>Math.floor((parse(mondayOf(s))-parse(startMon()))/(7*864e5))+1;
 const isDeload=s=>{const w=weekNum(s);return w>0&&w%DELOAD_EVERY===0;};
 const nice=s=>parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
@@ -301,7 +302,7 @@ const $main=document.getElementById('main');
 let tab='log', logDate=todayStr(), logType=null, weekStart=mondayOf(todayStr()), forceGym=false;
 function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),1500); }
 function header(sub,title){ document.getElementById('sub').innerHTML=sub; document.getElementById('title').textContent=title; }
-function weekLabel(s){ return '<span>Week '+weekNum(s)+'</span>'+(isDeload(s)?'<span class="chip volt-soft">Deload</span>':''); }
+function weekLabel(s){ if(weekNum(s)<1) return '<span>Week 1 starts '+short(startMon())+'</span>'; return '<span>Week '+weekNum(s)+'</span>'+(isDeload(s)?'<span class="chip volt-soft">Deload</span>':''); }
 function haptic(){ if(navigator.vibrate) try{navigator.vibrate(8);}catch(e){} }
 
 // ---------- Sheet ----------
@@ -534,7 +535,7 @@ function renderSettings(){
   header('<span>Gym Log</span>','Settings');
   $main.innerHTML=
     '<div class="card"><div class="label">Rest timer</div><div class="opts">'+[60,90,120,150].map(s=>'<button class="tap num'+((DB.rest||90)===s?' on':'')+'" data-rest="'+s+'">'+mmss(s)+'</button>').join('')+'</div><p class="muted" style="margin:10px 0 0">Starts automatically when you complete a set.</p></div>'+
-    '<div class="card"><div class="label">Training start week</div><p class="muted" style="margin:8px 0 10px">Week 1 begins on this Monday. Every '+DELOAD_EVERY+'th week is a deload.</p><input type="date" class="date-in" id="sd" value="'+startMon()+'"></div>'+
+    '<div class="card"><div class="label">Training start week</div><p class="muted" style="margin:8px 0 10px">Week 1 began on this Monday. Every '+DELOAD_EVERY+'th week is a deload.</p><input type="date" class="date-in" id="sd" value="'+startMon()+'"></div>'+
     '<div class="card"><div class="label">Backup</div><p class="muted" style="margin:8px 0 4px">Your logs live only on this phone. Save a backup to Files or iCloud Drive every few weeks.</p>'+
     '<button class="btn tap" id="exp">'+I.share+' Export backup</button><button class="btn ghost tap" id="imp">Restore from backup</button><input type="file" id="file" accept="application/json,.json" hidden></div>';
   $main.querySelectorAll('[data-rest]').forEach(b=>b.onclick=()=>{ DB.rest=+b.dataset.rest; save(); haptic(); renderSettings(); });
