@@ -148,6 +148,28 @@ main{padding:12px 16px 0;animation:fade .22s var(--ease);}
 .act .ck{width:58px;height:58px;}
 .act .ck svg{width:24px;height:24px;}
 
+/* physio */
+.ph{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border);}
+.ph:first-of-type{border-top:0;}
+.ph .nm{flex:1;min-width:0;}
+.ph .nm b{display:block;font-weight:600;font-size:15px;}
+.ph .nm small{display:block;color:var(--z500);font-size:12.5px;margin-top:2px;}
+.ph .step{width:118px;flex:none;}
+.ph .ck{width:40px;height:40px;}
+.ph .ck svg{width:18px;height:18px;}
+.ph.done .nm b{color:var(--z400);}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+.tiles .card{margin:0;padding:14px;}
+.tiles .v{font-size:30px;font-weight:800;letter-spacing:-.02em;margin-top:4px;}
+.tiles .s{font-size:12.5px;color:var(--z500);margin-top:2px;}
+.field{width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--border);background:var(--sunken);color:var(--text);font-size:16px;outline:0;-webkit-user-select:text;user-select:text;}
+.field:focus{border-color:rgba(200,255,0,.5);}
+textarea.field{height:180px;padding:12px 14px;font-size:13.5px;line-height:1.45;resize:none;font-family:ui-monospace,Menlo,monospace;}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:8px;}
+.days button{height:40px;border-radius:12px;background:var(--sunken);border:1px solid var(--border);font-weight:700;font-size:13px;color:var(--z400);}
+.days button.on{background:var(--volt);color:var(--volt-ink);border-color:var(--volt);}
+.fl{margin-top:14px;}
+.fl .label{display:block;margin-bottom:8px;}
 /* nav */
 nav{position:fixed;left:12px;right:12px;bottom:calc(10px + var(--safe-b));display:grid;grid-template-columns:repeat(4,1fr);height:64px;border-radius:24px;
   background:rgba(9,9,11,.78);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
@@ -170,8 +192,8 @@ nav button.on svg{color:var(--volt);}
 .scrim.show{opacity:1;pointer-events:auto;}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-top-left-radius:28px;border-top-right-radius:28px;
   border:1px solid var(--border-2);border-bottom:0;box-shadow:inset 0 1px 0 var(--hi),0 -20px 50px rgba(0,0,0,.6);
-  padding:10px 20px calc(24px + var(--safe-b));transform:translateY(105%);transition:transform .38s var(--ease);max-height:88vh;overflow:auto;}
-.sheet.show{transform:none;}
+  padding:10px 20px calc(24px + var(--safe-b));transform:translateY(105%);visibility:hidden;transition:transform .38s var(--ease),visibility 0s linear .38s;max-height:88vh;overflow:auto;}
+.sheet.show{transform:none;visibility:visible;transition:transform .38s var(--ease),visibility 0s;}
 .grab{width:38px;height:5px;border-radius:99px;background:var(--z700);margin:0 auto 14px;}
 .sheet h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em;}
 .ring{display:block;margin:18px auto 8px;width:220px;height:220px;}
@@ -253,7 +275,7 @@ const DAYS_FULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 
 // ---------- Storage ----------
 const KEY = 'gymlog.v1';
-function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)); if(d&&d.sessions) return Object.assign({checks:{},rest:90},d); }catch(e){} return {startDate:null,sessions:{},checks:{},rest:90}; }
+function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)); if(d&&d.sessions) return Object.assign({checks:{},rest:90,physio:[],physioLog:{}},d); }catch(e){} return {startDate:null,sessions:{},checks:{},rest:90,physio:[],physioLog:{}}; }
 let DB = load();
 function save(){ localStorage.setItem(KEY, JSON.stringify(DB)); }
 
@@ -296,6 +318,41 @@ function suggestion(ex, date){
 function sessionTotals(date,type){ const n=isDeload(date)?DELOAD_SETS:SETS; let done=0; for(const ex of PROGRAM[type].ex) done+=Math.min(n,doneSets(date,ex.id).length); return {done,total:n*PROGRAM[type].ex.length}; }
 function gymLoggedInWeek(mon,type){ const end=addDays(mon,6); return Object.keys(DB.sessions).sort().find(k=>k>=mon&&k<=end&&DB.sessions[k].type===type&&Object.values(DB.sessions[k].sets).some(a=>a.some(x=>x&&x.done))); }
 function dayDone(date){ const i=dow(date), w=WEEK[i]; if(w.gym) return !!(DB.sessions[date]&&Object.values(DB.sessions[date].sets).some(a=>a.some(x=>x&&x.done))); if(w.key==='rest') return false; return !!(DB.checks[date]&&DB.checks[date][w.key]); }
+
+// ---------- Physio ----------
+const DAY_KEYS=['mon','tue','wed','thu','fri','sat','sun'];
+function physioFor(date){ const d=dow(date); return (DB.physio||[]).filter(x=>x.days.includes(d)); }
+function physioDone(date){ const l=DB.physioLog[date]||{}; return Object.values(l).filter(x=>x&&x.done).length; }
+function lastPhysioKg(id,before){ const ds=Object.keys(DB.physioLog).filter(d=>d<before).sort().reverse(); for(const d of ds){ const e=DB.physioLog[d][id]; if(e&&e.done&&e.kg!==''&&e.kg!=null) return e.kg; } return null; }
+function physioCardHTML(date){
+  const items=physioFor(date); if(!items.length) return '';
+  const log=DB.physioLog[date]||{}; const n=items.filter(x=>log[x.id]&&log[x.id].done).length;
+  let h='<div class="card" id="physio"><div class="ex-top"><div><div class="ex-name">Physio</div><div class="ex-meta label num" id="phCount">'+n+' / '+items.length+' done</div></div></div><div style="margin-top:6px">';
+  for(const it of items){ const e=log[it.id]||{}; const w=it.kg!==''&&it.kg!=null; const kg=e.kg!=null&&e.kg!==''?e.kg:(lastPhysioKg(it.id,date)??it.kg);
+    h+='<div class="ph'+(e.done?' done':'')+'" data-ph="'+esc(it.id)+'"><div class="nm"><b>'+esc(it.name)+'</b><small>'+esc(it.target||'')+'</small></div>'+
+      (w?'<div class="step" data-f="kg"><button class="dec" aria-label="Less">'+I.minus+'</button><input class="num" inputmode="decimal" value="'+esc(fmt(kg))+'"><button class="inc" aria-label="More">'+I.plus+'</button></div>':'')+
+      '<button class="ck'+(e.done?' on':'')+'" aria-label="Done">'+I.check+'</button></div>'; }
+  return h+'</div></div>';
+}
+function bindPhysio(date){
+  const card=$main.querySelector('#physio'); if(!card) return; const items=physioFor(date);
+  card.querySelectorAll('.ph').forEach(row=>{ const id=row.dataset.ph, ck=row.querySelector('.ck'), inp=row.querySelector('input');
+    const persist=done=>{ DB.physioLog[date]=DB.physioLog[date]||{}; const prev=DB.physioLog[date][id]||{}; const kg=inp?String(inp.value).replace(',','.'):''; 
+      DB.physioLog[date][id]={done:done??!!prev.done,kg:kg===''?'':+kg}; if(!DB.physioLog[date][id].done&&!inp) delete DB.physioLog[date][id]; if(!Object.keys(DB.physioLog[date]).length) delete DB.physioLog[date]; save(); };
+    if(inp){ const st=row.querySelector('.step'); const bump=dir=>{ const v=parseFloat(String(inp.value).replace(',','.'))||0; inp.value=fmt(Math.max(0,v+dir*2.5)); haptic(); persist(); };
+      st.querySelector('.dec').onclick=()=>bump(-1); st.querySelector('.inc').onclick=()=>bump(1); inp.addEventListener('change',()=>persist()); inp.addEventListener('focus',()=>setTimeout(()=>inp.select(),0)); }
+    ck.onclick=()=>{ const was=ck.classList.contains('on'); persist(!was); ck.classList.toggle('on',!was); row.classList.toggle('done',!was); if(!was){ haptic(); ck.classList.remove('pop'); void ck.offsetWidth; ck.classList.add('pop'); }
+      const n=items.filter(x=>DB.physioLog[date]&&DB.physioLog[date][x.id]&&DB.physioLog[date][x.id].done).length; card.querySelector('#phCount').textContent=n+' / '+items.length+' done'; };
+  });
+}
+function parsePlan(text){
+  const out=[]; for(const raw of text.split('\n')){ const line=raw.trim(); if(!line||line.startsWith('#')) continue; const parts=line.split('|').map(x=>x.trim()); if(parts.length<2) continue;
+    const dl=parts[0].toLowerCase(); let days=[]; if(/daily|every/.test(dl)) days=[0,1,2,3,4,5,6]; else DAY_KEYS.forEach((k,i)=>{ if(dl.includes(k)) days.push(i); });
+    if(!days.length||!parts[1]) continue; const kg=parts[3]?parseFloat(parts[3]):NaN;
+    out.push({id:'p'+Date.now().toString(36)+out.length,name:parts[1],target:parts[2]||'',days,kg:isNaN(kg)?'':kg}); }
+  return out;
+}
+function planToText(){ return (DB.physio||[]).map(x=>(x.days.length===7?'Daily':x.days.map(d=>DAYS[d]).join(' '))+' | '+x.name+' | '+(x.target||'')+(x.kg!==''&&x.kg!=null?' | '+x.kg:'')).join('\n'); }
 
 // ---------- UI helpers ----------
 const $main=document.getElementById('main');
@@ -368,8 +425,9 @@ function renderLog(){
     if(w.key==='rest') h+='<div class="card"><div class="label">Today’s focus</div><div class="ex-name" style="margin-top:8px;font-size:22px">Rest &amp; recover</div><p class="muted" style="margin:6px 0 0">Football tomorrow. Sleep, eat, walk. Nothing to log.</p></div>';
     else h+='<div class="card"><div class="label">Today’s focus</div><div class="act" style="margin-top:10px"><div style="flex:1"><div class="ex-name" style="font-size:22px">'+w.label+'</div><div class="muted" style="margin-top:2px">'+w.sub+'</div></div>'+
       '<button class="ck'+(on?' on':'')+'" id="actck" aria-label="Mark done">'+I.check+'</button></div></div>';
+    h+=physioCardHTML(logDate);
     h+='<button class="btn ghost tap" id="gymAnyway">Log a gym session instead</button>';
-    $main.innerHTML=h; bindStrip();
+    $main.innerHTML=h; bindStrip(); bindPhysio(logDate);
     const ck=$main.querySelector('#actck'); if(ck) ck.onclick=()=>{ DB.checks[logDate]=DB.checks[logDate]||{}; DB.checks[logDate][w.key]=!DB.checks[logDate][w.key]; if(!DB.checks[logDate][w.key]) delete DB.checks[logDate][w.key]; if(!Object.keys(DB.checks[logDate]).length) delete DB.checks[logDate]; save(); haptic(); ck.classList.toggle('on'); ck.classList.remove('pop'); void ck.offsetWidth; ck.classList.add('pop'); refreshStrip(); };
     $main.querySelector('#gymAnyway').onclick=()=>{ forceGym=true; renderLog(); };
     return;
@@ -395,8 +453,9 @@ function renderLog(){
     }
     h+='</div>';
   }
+  h+=physioCardHTML(logDate);
   h+='<div class="navrow" style="margin-top:4px"><button class="ibtn tap" id="prevDay">'+I.left+'</button><input type="date" class="date-in" id="pickDate" value="'+logDate+'"><button class="ibtn tap" id="nextDay">'+I.right+'</button></div>';
-  $main.innerHTML=h; bindStrip(); updateProg(); markPRs();
+  $main.innerHTML=h; bindStrip(); updateProg(); markPRs(); bindPhysio(logDate);
   $main.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{ if(logType===b.dataset.type) return; logType=b.dataset.type; $main.querySelector('.seg').dataset.on=logType; haptic(); setTimeout(renderLog,180); });
   $main.querySelector('#prevDay').onclick=()=>gotoDay(addDays(logDate,-1));
   $main.querySelector('#nextDay').onclick=()=>gotoDay(addDays(logDate,1));
@@ -475,6 +534,7 @@ function renderWeek(){
 function series(exId){
   return Object.keys(DB.sessions).sort().map(d=>{ const ds=doneSets(d,exId); if(!ds.length) return null; const top=ds.reduce((a,b)=>(+b.kg>+a.kg||(+b.kg===+a.kg&&+b.reps>+a.reps))?b:a); return {d,kg:+top.kg||0,reps:+top.reps||0,deload:isDeload(d)}; }).filter(Boolean);
 }
+function pbOf(exId){ let pb=null; for(const d in DB.sessions) for(const x of doneSets(d,exId)){ const kg=+x.kg||0, r=+x.reps||0; if(!pb||kg>pb.kg||(kg===pb.kg&&r>pb.reps)) pb={kg,reps:r,d}; } return pb; }
 function smoothPath(pts){ if(pts.length<2) return pts.length?'M'+pts[0][0]+','+pts[0][1]:''; let p='M'+pts[0][0]+','+pts[0][1];
   for(let i=0;i<pts.length-1;i++){ const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2; const t=.18;
     p+=' C'+(p1[0]+(p2[0]-p0[0])*t).toFixed(1)+','+(p1[1]+(p2[1]-p0[1])*t).toFixed(1)+' '+(p2[0]-(p3[0]-p1[0])*t).toFixed(1)+','+(p2[1]-(p3[1]-p1[1])*t).toFixed(1)+' '+p2[0].toFixed(1)+','+p2[1].toFixed(1); }
@@ -485,12 +545,18 @@ function sparkSVG(s){ if(s.length<2) return '<svg class="spark" viewBox="0 0 64 
 function renderProgress(){
   header('<span>Strength</span>','Progress');
   const sessions=Object.keys(DB.sessions).length; let sets=0; for(const d in DB.sessions) for(const a of Object.values(DB.sessions[d].sets)) sets+=a.filter(x=>x&&x.done).length;
-  let h='<div class="stat"><div class="card"><div class="label">Sessions</div><div class="v num">'+sessions+'</div></div><div class="card"><div class="label">Sets logged</div><div class="v num">'+sets+'</div></div></div>';
+  const since=addDays(todayStr(),-27);
+  const tally=key=>{ let all=0,rec=0; for(const d in DB.checks){ if(DB.checks[d][key]){ all++; if(d>=since) rec++; } } return [all,rec]; };
+  let gymRec=0; for(const d in DB.sessions) if(d>=since) gymRec++;
+  let phAll=0,phRec=0; for(const d in DB.physioLog){ if(Object.values(DB.physioLog[d]).some(x=>x&&x.done)){ phAll++; if(d>=since) phRec++; } }
+  const tile=(l,[a,r])=>'<div class="card"><div class="label">'+l+'</div><div class="v num">'+a+'</div><div class="s num">'+r+' in last 4 weeks</div></div>';
+  let h='<div class="tiles">'+tile('Gym sessions',[sessions,gymRec])+tile('Football',tally('football'))+tile('Pilates',tally('pilates'))+tile('Cross trainer',tally('cardio'))+tile('Physio days',[phAll,phRec])+
+    '<div class="card"><div class="label">Sets logged</div><div class="v num">'+sets+'</div><div class="s">all gym sets</div></div></div>';
   for(const t of ['A','B']){
     h+='<div class="label" style="margin:16px 4px 8px">'+PROGRAM[t].short+'</div><div class="card flat">';
-    for(const ex of PROGRAM[t].ex){ const s=series(ex.id), l=s[s.length-1], f=s[0]; const delta=l&&f?l.kg-f.kg:0;
-      h+='<button class="exrow tap" style="width:100%;text-align:left" data-chart="'+ex.id+'"><div class="nm"><b>'+esc(ex.name)+'</b><small class="num">'+(s.length?s.length+' sessions'+(delta>0?' · <span style="color:var(--volt)">+'+fmt(delta)+' kg</span>':''):'No data yet')+'</small></div>'+sparkSVG(s)+
-        '<div class="val num">'+(l?fmt(l.kg)+'<small>kg × '+l.reps+'</small>':'—')+'</div></button>'; }
+    for(const ex of PROGRAM[t].ex){ const s=series(ex.id), l=s[s.length-1], pb=pbOf(ex.id);
+      h+='<button class="exrow tap" style="width:100%;text-align:left" data-chart="'+ex.id+'"><div class="nm"><b>'+esc(ex.name)+'</b><small class="num">'+(l?'Latest '+fmt(l.kg)+' kg × '+l.reps:'No data yet')+'</small></div>'+sparkSVG(s)+
+        '<div class="val num">'+(pb?'<span class="chip volt-soft" style="height:16px;font-size:9px;padding:0 6px;margin-bottom:3px">PB</span><br>'+fmt(pb.kg)+'<small>kg × '+pb.reps+'</small>':'—')+'</div></button>'; }
     h+='</div>';
   }
   const dates=Object.keys(DB.sessions).sort().reverse();
@@ -507,7 +573,7 @@ function openChart(exId){
   const ex=ALL_EX.find(e=>e.id===exId), s=series(exId);
   const l=s[s.length-1], best=s.reduce((a,b)=>!a||b.kg>a.kg?b:a,null);
   let h='<div class="label">Top set over time</div><h2 style="margin-top:6px">'+esc(ex.name)+'</h2>';
-  h+='<div class="stat" style="margin-top:14px"><div class="card"><div class="label">Latest</div><div class="v num">'+(l?fmt(l.kg)+'<small>kg × '+l.reps+'</small>':'—')+'</div></div><div class="card"><div class="label">Best</div><div class="v num">'+(best?fmt(best.kg)+'<small>kg</small>':'—')+'</div></div></div>';
+  h+='<div class="stat" style="margin-top:14px"><div class="card"><div class="label">Latest</div><div class="v num">'+(l?fmt(l.kg)+'<small>kg × '+l.reps+'</small>':'—')+'</div></div><div class="card"><div class="label">PB</div><div class="v num">'+(pbOf(exId)?fmt(pbOf(exId).kg)+'<small>kg × '+pbOf(exId).reps+'</small>':'—')+'</div>'+(pbOf(exId)?'<div class="s num" style="font-size:12px;color:var(--z500)">'+short(pbOf(exId).d)+'</div>':'')+'</div></div>';
   if(s.length<2){ h+='<p class="muted">Log this exercise in at least two sessions to see your trend.</p>'; openSheet(h); return; }
   const W=340,H=200,pt=34,pb=22,mn=Math.min(...s.map(x=>x.kg)),mx=Math.max(...s.map(x=>x.kg)),pad_=Math.max(1,(mx-mn)*.25),lo=mn-pad_,hi=mx+pad_;
   const t0=parse(s[0].d).getTime(),t1=parse(s[s.length-1].d).getTime()||t0+1;
@@ -535,9 +601,18 @@ function renderSettings(){
   header('<span>Gym Log</span>','Settings');
   $main.innerHTML=
     '<div class="card"><div class="label">Rest timer</div><div class="opts">'+[60,90,120,150].map(s=>'<button class="tap num'+((DB.rest||90)===s?' on':'')+'" data-rest="'+s+'">'+mmss(s)+'</button>').join('')+'</div><p class="muted" style="margin:10px 0 0">Starts automatically when you complete a set.</p></div>'+
+    '<div class="card"><div class="label">Physio plan</div>'+((DB.physio||[]).length?(DB.physio.map((x,i)=>'<button class="exrow tap" style="width:100%;text-align:left" data-pe="'+i+'"><div class="nm"><b>'+esc(x.name)+'</b><small>'+(x.days.length===7?'Daily':x.days.map(d=>DAYS[d]).join(' · '))+(x.target?' · '+esc(x.target):'')+(x.kg!==''&&x.kg!=null?' · '+fmt(x.kg)+' kg':'')+'</small></div>'+I.right+'</button>').join('')):'<p class="muted" style="margin:8px 0 0">No physio exercises yet. Add them one by one, or paste your whole plan.</p>')+
+    '<button class="btn tap" id="phAdd">'+I.plus+' Add exercise</button><button class="btn ghost tap" id="phPaste">Paste plan</button></div>'+
     '<div class="card"><div class="label">Training start week</div><p class="muted" style="margin:8px 0 10px">Week 1 began on this Monday. Every '+DELOAD_EVERY+'th week is a deload.</p><input type="date" class="date-in" id="sd" value="'+startMon()+'"></div>'+
     '<div class="card"><div class="label">Backup</div><p class="muted" style="margin:8px 0 4px">Your logs live only on this phone. Save a backup to Files or iCloud Drive every few weeks.</p>'+
     '<button class="btn tap" id="exp">'+I.share+' Export backup</button><button class="btn ghost tap" id="imp">Restore from backup</button><input type="file" id="file" accept="application/json,.json" hidden></div>';
+  $main.querySelectorAll('[data-pe]').forEach(b=>b.onclick=()=>editPhysio(+b.dataset.pe));
+  $main.querySelector('#phAdd').onclick=()=>editPhysio(-1);
+  $main.querySelector('#phPaste').onclick=()=>{
+    openSheet('<h2>Paste physio plan</h2><p class="muted" style="margin:6px 0 12px">One exercise per line: <b style="color:var(--z300)">Days | Name | Target | kg</b> (kg optional). Days can be <b style="color:var(--z300)">Daily</b> or e.g. <b style="color:var(--z300)">Mon Wed Thu</b>. This replaces your current plan.</p><textarea class="field" id="planTxt" placeholder="Mon Wed Thu | Banded inversion | 4×20s each side"></textarea><button class="btn tap" id="planSave">Save plan</button>');
+    const ta=$sheet.querySelector('#planTxt'); ta.value=planToText();
+    $sheet.querySelector('#planSave').onclick=()=>{ const items=parsePlan(ta.value); if(!items.length&&ta.value.trim()){ toast('Couldn’t read that — check the format'); return; } DB.physio=items; save(); closeSheet(); renderSettings(); toast(items.length+' physio exercises saved'); };
+  };
   $main.querySelectorAll('[data-rest]').forEach(b=>b.onclick=()=>{ DB.rest=+b.dataset.rest; save(); haptic(); renderSettings(); });
   $main.querySelector('#sd').onchange=e=>{ if(e.target.value){ DB.startDate=mondayOf(e.target.value); save(); renderSettings(); toast('Start week updated'); } };
   $main.querySelector('#exp').onclick=async()=>{
@@ -546,7 +621,22 @@ function renderSettings(){
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click();
   };
   const f=$main.querySelector('#file'); $main.querySelector('#imp').onclick=()=>f.click();
-  f.onchange=async()=>{ try{ const d=JSON.parse(await f.files[0].text()); if(!d.sessions) throw 0; DB={startDate:d.startDate||null,sessions:d.sessions,checks:d.checks||{},rest:d.rest||90}; save(); toast('Backup restored'); }catch(e){ toast('That file isn’t a Gym Log backup'); } };
+  f.onchange=async()=>{ try{ const d=JSON.parse(await f.files[0].text()); if(!d.sessions) throw 0; DB={startDate:d.startDate||null,sessions:d.sessions,checks:d.checks||{},rest:d.rest||90,physio:d.physio||[],physioLog:d.physioLog||{}}; save(); toast('Backup restored'); }catch(e){ toast('That file isn’t a Gym Log backup'); } };
+}
+
+function editPhysio(i){
+  const x=i>=0?DB.physio[i]:{id:'p'+Date.now().toString(36),name:'',target:'',days:[0,2,3],kg:''}; let days=[...x.days];
+  openSheet('<h2>'+(i>=0?'Edit exercise':'Add exercise')+'</h2>'+
+    '<div class="fl"><span class="label">Name</span><input class="field" id="peN" value="'+esc(x.name)+'" placeholder="e.g. Banded inversion"></div>'+
+    '<div class="fl"><span class="label">Target</span><input class="field" id="peT" value="'+esc(x.target||'')+'" placeholder="e.g. 4×20s each side"></div>'+
+    '<div class="fl"><span class="label">Days</span><div class="days">'+DAYS.map((d,k)=>'<button class="tap'+(days.includes(k)?' on':'')+'" data-k="'+k+'">'+d[0]+'</button>').join('')+'</div></div>'+
+    '<div class="fl"><span class="label">Weight (kg) — leave blank if not weighted</span><input class="field num" id="peK" inputmode="decimal" value="'+esc(fmt(x.kg))+'"></div>'+
+    '<button class="btn tap" id="peS">Save</button>'+(i>=0?'<button class="btn ghost tap" id="peD">Remove</button>':''));
+  $sheet.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{ const k=+b.dataset.k; days=days.includes(k)?days.filter(z=>z!==k):[...days,k].sort(); b.classList.toggle('on'); });
+  $sheet.querySelector('#peS').onclick=()=>{ const name=$sheet.querySelector('#peN').value.trim(); if(!name){ toast('Add a name'); return; } if(!days.length){ toast('Pick at least one day'); return; }
+    const kgv=$sheet.querySelector('#peK').value.replace(',','.').trim(); const item={id:x.id,name,target:$sheet.querySelector('#peT').value.trim(),days,kg:kgv===''?'':+kgv};
+    DB.physio=DB.physio||[]; if(i>=0) DB.physio[i]=item; else DB.physio.push(item); save(); closeSheet(); renderSettings(); };
+  const del=$sheet.querySelector('#peD'); if(del) del.onclick=()=>{ DB.physio.splice(i,1); save(); closeSheet(); renderSettings(); };
 }
 
 // ---------- Router ----------
