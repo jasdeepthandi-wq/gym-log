@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 
 const PEOPLE = ['Jas', 'Komal'];
+const LISTS = { today: 'Today', week: 'This week', long: 'Long term' };
 const KEEP_DONE_DAYS = 14; // ticked items are removed from the database after this
 const LS = { code: 'ourlist.code', name: 'ourlist.name', tab: 'ourlist.tab' };
 
@@ -37,7 +38,7 @@ const shareLink = code => `${location.origin}${location.pathname}#${code}`;
 // ---------- state ----------
 let code = readCode();
 let me = localStorage.getItem(LS.name);
-let tab = localStorage.getItem(LS.tab) === 'long' ? 'long' : 'today';
+let tab = LISTS[localStorage.getItem(LS.tab)] ? localStorage.getItem(LS.tab) : 'today';
 let items = new Map();
 let loaded = false;
 let fromCache = false;
@@ -140,17 +141,18 @@ function render() {
   const d = new Date();
   $('#date').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   $('[data-act=whoami]').textContent = me;
-  $('#title').textContent = tab === 'today' ? 'Today' : 'Long term';
+  $('#title').textContent = LISTS[tab];
   $('#offline').hidden = !(loaded && fromCache && !navigator.onLine);
   for (const b of document.querySelectorAll('.tabs button')) {
     b.classList.toggle('on', b.dataset.tab === tab);
     $('.count', b).textContent = loaded ? openCount(b.dataset.tab) || '' : '';
   }
-  $('#new').placeholder = tab === 'today' ? 'Add for today…' : 'Add a long-term item…';
+  $('#new').placeholder = { today: 'Add for today…', week: 'Add for this week…', long: 'Add a long-term item…' }[tab];
 
   if (!loaded) { app.innerHTML = '<p class="empty">Loading…</p>'; return; }
   app.innerHTML = tab === 'today'
-    ? section('', 'today', true, 'Nothing for today yet.') + section('Long term', 'long', false)
+    ? section('', 'today', true, 'Nothing for today yet.') + section('This week', 'week', true) + section('Long term', 'long', false)
+    : tab === 'week' ? section('', 'week', true, 'Nothing for this week yet.')
     : section('', 'long', false, 'No long-term items.');
   if (editing && !items.has(editing)) closeSheet();
 }
@@ -178,7 +180,7 @@ function openSheet(id) {
   if (!it) return;
   editing = id;
   $('#editText').value = it.text;
-  $('#editMove').textContent = it.list === 'today' ? 'Move to Long term' : 'Move to Today';
+  for (const b of document.querySelectorAll('[data-move]')) b.hidden = b.dataset.move === it.list;
   $('#editMeta').textContent = `Added by ${it.by || 'someone'}${it.createdDay ? ' · ' + (it.createdDay === today() ? 'today' : shortDay(it.createdDay)) : ''}`;
   document.body.classList.add('sheet-open');
 }
@@ -231,9 +233,8 @@ document.addEventListener('submit', e => {
     closeSheet();
   }
 });
-$('#editMove').onclick = () => {
-  const it = items.get(editing);
-  if (it) { patch(editing, { list: it.list === 'today' ? 'long' : 'today' }); showToast(it.list === 'today' ? 'Moved to Long term' : 'Moved to Today'); }
+for (const b of document.querySelectorAll('[data-move]')) b.onclick = () => {
+  if (items.has(editing)) { patch(editing, { list: b.dataset.move }); showToast(`Moved to ${LISTS[b.dataset.move]}`); }
   closeSheet();
 };
 $('#editDelete').onclick = () => { const id = editing; closeSheet(); deleteItem(id); };
