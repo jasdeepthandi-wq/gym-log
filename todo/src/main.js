@@ -77,10 +77,20 @@ function cleanup() {
 }
 
 // ---------- actions ----------
-function addItem(text, list) {
+// A time with no day means today. A future day can't sit on the Today list, so it goes on This week.
+function cleanWhen(due, time) {
+  due = due || null; time = time || null;
+  if (time && !due) due = dayKey();
+  return { due, time: due ? time : null };
+}
+const listFor = (list, due) => (list === 'today' && due && due > dayKey() ? 'week' : list);
+function addItem(text, list, due, time) {
   text = text.trim().slice(0, 500);
   if (!text) return;
-  save(randomId(), { text, list, by: me, createdAt: Date.now(), createdDay: dayKey(), done: false, doneDay: null, doneBy: null });
+  const when = cleanWhen(due, time);
+  const where = listFor(list, when.due);
+  save(randomId(), { text, list: where, ...when, by: me, createdAt: Date.now(), createdDay: dayKey(), done: false, doneDay: null, doneBy: null });
+  if (where !== list) showToast(`Added to This week for ${fmtWhen(when.due, when.time)}`);
 }
 function toggle(id) {
   const it = items.get(id);
@@ -99,11 +109,21 @@ function deleteItem(id) {
 // ---------- which items show where ----------
 const today = () => dayKey();
 const visible = it => !it.done || it.doneDay === today(); // ticked items stay (crossed out) until the day ends
-function sorted(list) {
-  return [...items.values()].filter(it => it.list === list && visible(it))
-    .sort((a, b) => (a.done - b.done) || (a.done ? (a.doneDay || '').localeCompare(b.doneDay || '') : 0) || (a.createdAt - b.createdAt));
+// Anything due today or earlier shows in Today's own section, whichever list it is on.
+const dueNow = it => it.due && it.due <= today();
+function inSection(it, sec, onTodayTab) {
+  if (!onTodayTab) return it.list === sec;
+  if (sec === 'today') return (it.list === 'today' && !(it.due && it.due > today())) || (it.list !== 'today' && dueNow(it));
+  return it.list === sec && !dueNow(it);
 }
-const openCount = list => [...items.values()].filter(it => it.list === list && !it.done).length;
+const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+const whenKey = it => (it.due ? it.due + ' ' + (it.time || '99:99') : '~');
+function sorted(sec, onTodayTab) {
+  return [...items.values()].filter(it => inSection(it, sec, onTodayTab) && visible(it))
+    .sort((a, b) => (a.done - b.done) || (a.done ? (a.doneDay || '').localeCompare(b.doneDay || '') : 0)
+      || cmp(whenKey(a), whenKey(b)) || (a.createdAt - b.createdAt));
+}
+const openCount = tabName => [...items.values()].filter(it => !it.done && inSection(it, tabName, tabName === 'today')).length;
 
 // ---------- rendering ----------
 const ICON_CHECK = '<svg viewBox="0 0 24 24" class="i"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -115,17 +135,34 @@ function shortDay(key) {
   if (diff < 7) return dt.toLocaleDateString('en-GB', { weekday: 'short' });
   return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
+function fmtWhen(due, time) {
+  if (!due) return '';
+  const [y, m, d] = due.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const diff = Math.round((dt - new Date(today() + 'T00:00')) / 864e5);
+  const day = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday'
+    : diff > 1 && diff < 7 ? dt.toLocaleDateString('en-GB', { weekday: 'short' })
+    : dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return time ? `${day} ${time}` : day;
+}
+function isLate(it) {
+  if (!it.due || it.done) return false;
+  if (it.due < today()) return true;
+  const n = new Date();
+  return it.due === today() && it.time && it.time < `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+}
 function row(it, showSince) {
+  const when = it.due ? `<span class="when${isLate(it) ? ' late' : ''}">${fmtWhen(it.due, it.time)}</span>` : '';
   const since = showSince && !it.done && it.createdDay && it.createdDay < today() ? `<span class="since">since ${shortDay(it.createdDay)}</span>` : '';
   const who = it.done && it.doneBy ? `${esc(it.by)} · done by ${esc(it.doneBy)}` : esc(it.by || '');
   return `<li class="item${it.done ? ' done' : ''}" data-id="${it.id}">
     <button class="check tap" data-act="toggle" aria-label="${it.done ? 'Untick' : 'Tick'}">${ICON_CHECK}</button>
     <button class="body" data-act="edit"><span class="text">${esc(it.text)}</span>
-      <span class="meta"><span class="who who-${PEOPLE.indexOf(it.by)}">${who}</span>${since}</span></button>
+      <span class="meta">${when}<span class="who who-${PEOPLE.indexOf(it.by)}">${who}</span>${since}</span></button>
   </li>`;
 }
 function section(title, list, showSince, emptyText) {
-  const rows = sorted(list);
+  const rows = sorted(list, tab === 'today');
   if (!rows.length && !emptyText) return '';
   return `${title ? `<div class="label sec">${title}</div>` : ''}
     ${rows.length ? `<ul class="list">${rows.map(it => row(it, showSince)).join('')}</ul>` : `<p class="empty">${emptyText}</p>`}`;
@@ -181,6 +218,8 @@ function openSheet(id) {
   editing = id;
   $('#editText').value = it.text;
   for (const b of document.querySelectorAll('[data-move]')) b.hidden = b.dataset.move === it.list;
+  $('#editDate').value = it.due || '';
+  $('#editTime').value = it.time || '';
   $('#editMeta').textContent = `Added by ${it.by || 'someone'}${it.createdDay ? ' · ' + (it.createdDay === today() ? 'today' : shortDay(it.createdDay)) : ''}`;
   document.body.classList.add('sheet-open');
 }
@@ -220,7 +259,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.id === 'add') { const inp = $('#new'); addItem(inp.value, tab); inp.value = ''; }
+  if (e.target.id === 'add') {
+    const inp = $('#new');
+    addItem(inp.value, tab, $('#addDate').value, $('#addTime').value);
+    inp.value = ''; setWhen(false);
+  }
   if (e.target.id === 'paste') {
     const c = codeFromText($('#pasteIn').value);
     if (!c) { showToast('That doesn’t look like the list link.'); return; }
@@ -229,7 +272,16 @@ document.addEventListener('submit', e => {
   }
   if (e.target.id === 'editForm') {
     const t = $('#editText').value.trim();
-    if (editing && t && t !== items.get(editing)?.text) patch(editing, { text: t.slice(0, 500) });
+    const it = items.get(editing);
+    if (it) {
+      const when = cleanWhen($('#editDate').value, $('#editTime').value);
+      const change = {};
+      if (t && t !== it.text) change.text = t.slice(0, 500);
+      if (when.due !== (it.due || null) || when.time !== (it.time || null)) Object.assign(change, when);
+      const where = listFor(it.list, when.due);
+      if (where !== it.list) change.list = where;
+      if (Object.keys(change).length) patch(editing, change);
+    }
     closeSheet();
   }
 });
@@ -239,6 +291,18 @@ for (const b of document.querySelectorAll('[data-move]')) b.onclick = () => {
 };
 $('#editDelete').onclick = () => { const id = editing; closeSheet(); deleteItem(id); };
 $('#scrim').onclick = closeSheet;
+$('#editClear').onclick = () => { $('#editDate').value = ''; $('#editTime').value = ''; };
+
+// "When" row on the add bar: optional day and time for the new item.
+function setWhen(open) {
+  document.body.classList.toggle('when-open', open);
+  if (!open) { $('#addDate').value = ''; $('#addTime').value = ''; }
+  markWhen();
+}
+function markWhen() { $('#whenBtn').classList.toggle('set', !!($('#addDate').value || $('#addTime').value)); }
+$('#whenBtn').onclick = () => setWhen(!document.body.classList.contains('when-open'));
+$('#whenClear').onclick = () => setWhen(false);
+$('#addDate').oninput = $('#addTime').oninput = markWhen;
 $('#editCancel').onclick = closeSheet;
 
 async function shareList() {

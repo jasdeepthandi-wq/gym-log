@@ -1,4 +1,4 @@
-const CACHE = 'ourlist-v1';
+const CACHE = 'ourlist-v2';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'}))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('ourlist-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
