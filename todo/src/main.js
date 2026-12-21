@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 
 const PEOPLE = ['Jas', 'Komal'];
-const LISTS = { today: 'Today', week: 'This week', long: 'Long term' };
+const LISTS = { today: 'Today', upcoming: 'Upcoming', week: 'This week', long: 'Long term' };
 const KEEP_DONE_DAYS = 14; // ticked items are removed from the database after this
 const LS = { code: 'ourlist.code', name: 'ourlist.name', tab: 'ourlist.tab' };
 
@@ -77,20 +77,19 @@ function cleanup() {
 }
 
 // ---------- actions ----------
-// A time with no day means today. A future day can't sit on the Today list, so it goes on This week.
+// A time with no day means today.
 function cleanWhen(due, time) {
   due = due || null; time = time || null;
   if (time && !due) due = dayKey();
   return { due, time: due ? time : null };
 }
-const listFor = (list, due) => (list === 'today' && due && due > dayKey() ? 'week' : list);
 function addItem(text, list, due, time) {
   text = text.trim().slice(0, 500);
-  if (!text) return;
+  if (!text) return false;
   const when = cleanWhen(due, time);
-  const where = listFor(list, when.due);
-  save(randomId(), { text, list: where, ...when, by: me, createdAt: Date.now(), createdDay: dayKey(), done: false, doneDay: null, doneBy: null });
-  if (where !== list) showToast(`Added to This week for ${fmtWhen(when.due, when.time)}`);
+  save(randomId(), { text, list: list === 'upcoming' ? 'today' : list, ...when, by: me, createdAt: Date.now(), createdDay: dayKey(), done: false, doneDay: null, doneBy: null });
+  if (when.due && when.due > dayKey() && tab !== 'upcoming') showToast(`Added to Upcoming for ${fmtWhen(when.due, when.time)}`);
+  return true;
 }
 function toggle(id) {
   const it = items.get(id);
@@ -109,12 +108,16 @@ function deleteItem(id) {
 // ---------- which items show where ----------
 const today = () => dayKey();
 const visible = it => !it.done || it.doneDay === today(); // ticked items stay (crossed out) until the day ends
-// Anything due today or earlier shows in Today's own section, whichever list it is on.
+// Anything with a day goes on Upcoming until that day comes. From its day on, it shows in
+// Today's own section, whichever list it is on. Upcoming also keeps today's dated items.
 const dueNow = it => it.due && it.due <= today();
+const future = it => it.due && it.due > today();
 function inSection(it, sec, onTodayTab) {
+  if (sec === 'upcoming') return !!it.due && it.due >= today();
+  if (future(it)) return false;
   if (!onTodayTab) return it.list === sec;
-  if (sec === 'today') return (it.list === 'today' && !(it.due && it.due > today())) || (it.list !== 'today' && dueNow(it));
-  return it.list === sec && !dueNow(it);
+  if (sec === 'today') return it.list === 'today' || dueNow(it);
+  return it.list === sec && !it.due;
 }
 const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 const whenKey = it => (it.due ? it.due + ' ' + (it.time || '99:99') : '~');
@@ -124,6 +127,22 @@ function sorted(sec, onTodayTab) {
       || cmp(whenKey(a), whenKey(b)) || (a.createdAt - b.createdAt));
 }
 const openCount = tabName => [...items.values()].filter(it => !it.done && inSection(it, tabName, tabName === 'today')).length;
+function upcomingView() {
+  const rows = sorted('upcoming', false);
+  if (!rows.length) return '<p class="empty">Nothing coming up. Add something with a day.</p>';
+  const groups = new Map();
+  for (const it of rows) { if (!groups.has(it.due)) groups.set(it.due, []); groups.get(it.due).push(it); }
+  let html = '';
+  for (const [due, list] of [...groups].sort((a, b) => cmp(a[0], b[0]))) {
+    const [y, m, d] = due.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const diff = Math.round((dt - new Date(today() + 'T00:00')) / 864e5);
+    const long = dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+    const title = diff === 0 ? `Today · ${long}` : diff === 1 ? `Tomorrow · ${long}` : long;
+    html += `<div class="label sec">${title}</div><ul class="list">${list.map(it => row(it, false, true)).join('')}</ul>`;
+  }
+  return html;
+}
 
 // ---------- rendering ----------
 const ICON_CHECK = '<svg viewBox="0 0 24 24" class="i"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -151,8 +170,8 @@ function isLate(it) {
   const n = new Date();
   return it.due === today() && it.time && it.time < `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
 }
-function row(it, showSince) {
-  const when = it.due ? `<span class="when${isLate(it) ? ' late' : ''}">${fmtWhen(it.due, it.time)}</span>` : '';
+function row(it, showSince, timeOnly) {
+  const when = timeOnly ? (it.time ? `<span class="when${isLate(it) ? ' late' : ''}">${it.time}</span>` : '') : it.due ? `<span class="when${isLate(it) ? ' late' : ''}">${fmtWhen(it.due, it.time)}</span>` : '';
   const since = showSince && !it.done && it.createdDay && it.createdDay < today() ? `<span class="since">since ${shortDay(it.createdDay)}</span>` : '';
   const who = it.done && it.doneBy ? `${esc(it.by)} · done by ${esc(it.doneBy)}` : esc(it.by || '');
   return `<li class="item${it.done ? ' done' : ''}" data-id="${it.id}">
@@ -184,10 +203,11 @@ function render() {
     b.classList.toggle('on', b.dataset.tab === tab);
     $('.count', b).textContent = loaded ? openCount(b.dataset.tab) || '' : '';
   }
-  $('#new').placeholder = { today: 'Add for today…', week: 'Add for this week…', long: 'Add a long-term item…' }[tab];
+  $('#new').placeholder = { today: 'Add for today…', upcoming: 'Add an event…', week: 'Add for this week…', long: 'Add a long-term item…' }[tab];
 
   if (!loaded) { app.innerHTML = '<p class="empty">Loading…</p>'; return; }
-  app.innerHTML = tab === 'today'
+  app.innerHTML = tab === 'upcoming' ? upcomingView()
+    : tab === 'today'
     ? section('', 'today', true, 'Nothing for today yet.') + section('This week', 'week', true) + section('Long term', 'long', false)
     : tab === 'week' ? section('', 'week', true, 'Nothing for this week yet.')
     : section('', 'long', false, 'No long-term items.');
@@ -254,15 +274,15 @@ document.addEventListener('click', e => {
     case 'share': shareList(); break;
     case 'whoami': if (!confirm(`This phone is set to ${me}. Switch?`)) break; me = null; localStorage.removeItem(LS.name); render(); break;
     default:
-      if (el.dataset.tab) { tab = el.dataset.tab; localStorage.setItem(LS.tab, tab); render(); window.scrollTo(0, 0); }
+      if (el.dataset.tab) { tab = el.dataset.tab; localStorage.setItem(LS.tab, tab); setWhen(tab === 'upcoming'); render(); window.scrollTo(0, 0); }
   }
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'add') {
     const inp = $('#new');
-    addItem(inp.value, tab, $('#addDate').value, $('#addTime').value);
-    inp.value = ''; setWhen(false);
+    if (tab === 'upcoming' && inp.value.trim() && !$('#addDate').value) { setWhen(true); showToast('Pick a day for the event first.'); return; }
+    if (addItem(inp.value, tab, $('#addDate').value, $('#addTime').value)) { inp.value = ''; setWhen(false); if (tab === 'upcoming') setWhen(true); }
   }
   if (e.target.id === 'paste') {
     const c = codeFromText($('#pasteIn').value);
@@ -278,8 +298,6 @@ document.addEventListener('submit', e => {
       const change = {};
       if (t && t !== it.text) change.text = t.slice(0, 500);
       if (when.due !== (it.due || null) || when.time !== (it.time || null)) Object.assign(change, when);
-      const where = listFor(it.list, when.due);
-      if (where !== it.list) change.list = where;
       if (Object.keys(change).length) patch(editing, change);
     }
     closeSheet();
@@ -326,6 +344,7 @@ addEventListener('hashchange', () => {
 });
 
 if (code) startSync();
+if (tab === 'upcoming') setWhen(true);
 render();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.search.includes('emulator')) {
