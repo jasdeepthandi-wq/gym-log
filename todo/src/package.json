@@ -1,0 +1,12 @@
+{
+  "name": "our-list",
+  "private": true,
+  "description": "Builds ../app.js (app code plus the Firebase SDK in one file, so it also works offline).",
+  "scripts": {
+    "build": "esbuild main.js --bundle --format=esm --minify --target=safari15 --outfile=../app.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "firebase": "^13.5.0"
+  }
+}

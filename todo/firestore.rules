@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A list is only reachable by someone who knows its secret code (the
+    // long random part at the end of the app link). Nobody can list which
+    // codes exist, and everything else in the database is closed.
+    match /lists/{code}/items/{item} {
+      allow read, delete: if code.size() >= 24;
+      allow create, update: if code.size() >= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 500
+        && request.resource.data.list in ['today', 'week', 'long'];
+    }
+  }
+}

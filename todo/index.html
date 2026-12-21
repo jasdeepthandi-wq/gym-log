@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Our List">
+<meta name="theme-color" content="#0B0B0D">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Our List</title>
+<style>
+:root{
+  --bg:#0B0B0D; --surface:#141418; --surface-2:#1C1C21;
+  --border:rgba(255,255,255,.07); --border-2:rgba(255,255,255,.12);
+  --text:#FAFAFA; --z300:#D4D4D8; --z400:#A1A1AA; --z500:#71717A; --z600:#52525B;
+  --accent:#FFB25B; --accent-ink:#1A0E00; --accent-soft:rgba(255,178,91,.14);
+  --jas:#7CC4FF; --komal:#FF8FB8;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --safe-b:env(safe-area-inset-bottom); --safe-t:env(safe-area-inset-top);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;overscroll-behavior-y:none;}
+body{padding:calc(var(--safe-t) + 8px) 0 calc(150px + var(--safe-b));}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;}
+input{font:inherit;color:inherit;}
+.tap{transition:transform .14s var(--ease),background-color .2s,opacity .2s;}
+.tap:active{transform:scale(.96);}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+.label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--z400);font-weight:600;}
+[hidden]{display:none!important;}
+
+header{padding:10px 20px 6px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;}
+header h1{margin:6px 0 0;font-size:34px;line-height:1.05;font-weight:800;letter-spacing:-.02em;}
+.hbtns{display:flex;gap:8px;padding-bottom:4px;}
+.chip{font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--z300);}
+#offline{margin:6px 20px 0;font-size:13px;color:var(--accent);}
+
+main{padding:6px 14px 0;}
+.sec{padding:22px 8px 8px;}
+.list{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--border);border-radius:18px;overflow:hidden;}
+.item{display:flex;align-items:center;gap:12px;padding:0 6px 0 14px;min-height:58px;}
+.item + .item{border-top:1px solid var(--border);}
+.check{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--z600);display:grid;place-items:center;color:transparent;}
+.check:active{transform:scale(.85);}
+.done .check{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+.body{flex:1;min-width:0;padding:11px 8px 11px 0;display:flex;flex-direction:column;gap:3px;}
+.text{word-wrap:break-word;overflow-wrap:anywhere;}
+.done .text{color:var(--z500);text-decoration:line-through;text-decoration-color:var(--z600);}
+.meta{display:flex;gap:8px;font-size:12px;color:var(--z500);}
+.who{font-weight:600;}
+.who-0{color:var(--jas);} .who-1{color:var(--komal);}
+.done .who{color:var(--z500);}
+.since{color:var(--z500);}
+.empty{color:var(--z500);text-align:center;padding:26px 0 8px;margin:0;}
+
+/* bottom bar: add box + tabs */
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + var(--safe-b));
+  background:linear-gradient(to top,var(--bg) 70%,rgba(11,11,13,0));}
+#add{display:flex;gap:8px;margin-bottom:10px;}
+#new{flex:1;min-width:0;height:48px;border-radius:14px;border:1px solid var(--border-2);background:var(--surface-2);padding:0 14px;outline:none;}
+#new:focus{border-color:var(--accent);}
+#add button{flex:none;width:48px;height:48px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:28px;font-weight:500;text-align:center;line-height:1;}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:5px;}
+.tabs button{height:42px;border-radius:12px;font-weight:600;font-size:15px;white-space:nowrap;color:var(--z400);display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;}
+.tabs button.on{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-2);}
+.count{font-size:12px;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);}
+.count:empty{display:none;}
+
+/* setup screens */
+body[data-screen="setup"] .app-only, body[data-screen="who"] .app-only{display:none!important;}
+.setup{padding:40px 10px;}
+.setup h1{font-size:34px;margin:0 0 10px;letter-spacing:-.02em;}
+.setup p{color:var(--z400);margin:0 0 22px;}
+.setup form{display:flex;gap:8px;}
+.setup input{flex:1;min-width:0;height:50px;border-radius:14px;border:1px solid var(--border-2);background:var(--surface-2);padding:0 14px;outline:none;}
+.btn{height:50px;padding:0 20px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-weight:700;text-align:center;}
+.btn.ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--border-2);width:100%;}
+.or{text-align:center;color:var(--z500);margin:18px 0;}
+.people{display:grid;gap:12px;}
+.person{height:64px;font-size:20px;background:var(--surface-2);border:1px solid var(--border-2);}
+.person.who-0{color:var(--jas);} .person.who-1{color:var(--komal);}
+
+/* edit sheet */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--border-2);border-radius:22px 22px 0 0;
+  padding:18px 16px calc(18px + var(--safe-b));transform:translateY(105%);transition:transform .3s var(--ease);}
+.sheet-open #scrim{opacity:1;pointer-events:auto;}
+.sheet-open #sheet{transform:none;}
+#editText{width:100%;height:50px;border-radius:14px;border:1px solid var(--border-2);background:var(--surface-2);padding:0 14px;outline:none;margin:10px 0 12px;}
+#editText:focus{border-color:var(--accent);}
+.sheet-row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:8px;}
+.sheet-row .btn{width:100%;padding:0 10px;font-size:15px;white-space:nowrap;}
+.btn.danger{background:rgba(255,80,80,.12);color:#FF7A7A;border:1px solid rgba(255,80,80,.2);}
+
+#toast{position:fixed;left:14px;right:14px;bottom:calc(140px + var(--safe-b));background:#26262C;border:1px solid var(--border-2);border-radius:14px;
+  padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;
+  opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .2s,transform .2s var(--ease);}
+#toast.show{opacity:1;transform:none;pointer-events:auto;}
+#toast button{color:var(--accent);font-weight:700;padding:4px 2px;}
+</style>
+</head>
+<body>
+<header class="app-only">
+  <div><div class="label" id="date"></div><h1 id="title">Today</h1></div>
+  <div class="hbtns"><button class="chip tap" data-act="share">Share</button><button class="chip tap" data-act="whoami" title="Change who this phone is">Me</button></div>
+</header>
+<div id="offline" class="app-only" hidden>Offline. Changes will sync when you’re back online.</div>
+<main id="app"></main>
+
+<div class="bar app-only">
+  <form id="add" autocomplete="off"><input id="new" enterkeyhint="done" placeholder="Add for today…" maxlength="500"><button class="tap" aria-label="Add">+</button></form>
+  <nav class="tabs"><button data-tab="today">Today <span class="count"></span></button><button data-tab="week">Week <span class="count"></span></button><button data-tab="long">Long term <span class="count"></span></button></nav>
+</div>
+
+<div id="scrim"></div>
+<div id="sheet" role="dialog" aria-label="Edit item">
+  <form id="editForm" autocomplete="off">
+    <div class="label" id="editMeta"></div>
+    <input id="editText" enterkeyhint="done" maxlength="500">
+    <button class="btn tap" style="width:100%">Save</button>
+  </form>
+  <div class="label" style="margin-top:16px">Move to</div>
+  <div class="sheet-row"><button class="btn ghost tap" data-move="today">Today</button><button class="btn ghost tap" data-move="week">This week</button><button class="btn ghost tap" data-move="long">Long term</button></div>
+  <div class="sheet-row" style="margin-top:16px"><button class="btn ghost tap" id="editCancel">Cancel</button><button class="btn danger tap" id="editDelete">Delete</button></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
